@@ -438,7 +438,7 @@ const CORE = (() => {
 })();
 
 /* ---------- Setup ---------- */
-const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-29 4bccd4';
+const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-29 96ab79';
 const API = CFG.api || '', DEMO = !API;
 const GLAZES = ['coral', 'blue', 'sun', 'plum', 'orange', 'teal', 'pink', 'lime'];
 const MEAL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
@@ -886,7 +886,6 @@ function drawFeed() {
   }).catch(() => {}));
 }
 
-const tellWho = () => S.view.host && S.view.host !== P().name ? 'Tell ' + esc(S.view.host) : 'Send a note';
 function drawMe() {
   const p = P(), now = today(), prof = p.profile, b = prof ? budgetNow(now) : 0, base = prof ? baseNow(now) : 0;
   $('#metop').innerHTML = `<div class="top"><h1 style="display:flex;gap:9px;align-items:center">${heart(p.color, true)}${esc(p.name)}</h1></div>`;
@@ -903,7 +902,7 @@ function drawMe() {
   if (p.mail) h += `<section id="mailbox"><h2>Emails</h2>${[['remind', 'Reminder before dinner'], ['recap', 'Monday recap']].map(([k, t]) => `<button class="toggle" data-mail="${k}" role="switch" aria-checked="${p.mail[k]}"><span>${t}</span><i></i></button>`).join('')}</section>`;
   h += `<section><h2>Ten points a day</h2><dl class="pts">${Object.keys(CORE.POINTS).map(k => `<dt>${LINE[k]}</dt><dd>${CORE.POINTS[k]}</dd>`).join('')}</dl></section>
     <section><h2>Your color</h2><div class="swatch">${GLAZES.map(c => `<button data-color="${c}" style="--g:${glaze(c)}" aria-label="${c}" aria-pressed="${p.color === c}"></button>`).join('')}</div></section>
-    <section><h2>Got an idea, or hit a snag?</h2><button class="btn plain" data-do="tell">${tellWho()}</button></section>`;
+    <section><h2>Got an idea, or hit a snag?</h2><button class="btn plain" data-do="tell">Send a note</button></section>`;
   $('#mebody').innerHTML = h;
 }
 
@@ -1067,7 +1066,7 @@ function about() {
 }
 function tellPanel() {
   const was = store.get('tell', {}); let k = was.k || 'idea', img = '';
-  panel(`<form id="tellf"><h2>${tellWho()}</h2><div class="kinds two" style="margin-top:14px"><button type="button" data-kind="idea"><i>💡</i>An idea</button><button type="button" data-kind="bug"><i>🔧</i>A problem</button></div>
+  panel(`<form id="tellf"><h2>Send a note</h2><div class="kinds two" style="margin-top:14px"><button type="button" data-kind="idea"><i>💡</i>An idea</button><button type="button" data-kind="bug"><i>🔧</i>A problem</button></div>
     <label class="fl"><span id="tellq"></span><textarea id="tellt" maxlength="2000">${esc(was.t || '')}</textarea></label>
     <label class="pic pickpic shot" id="tellp"><input type="file" accept="image/*" aria-label="Add a screenshot"><span>${I.cam}Add a screenshot</span></label>
     <p class="note" style="margin-top:12px">Your phone type, app version and last few taps go with it.</p>
