@@ -382,6 +382,7 @@ const CORE = (() => {
     if (['cheer', 'post', 'react', 'comment'].indexOf(op.t) >= 0) return;
     if (op.t === 'unpost' || op.t === 'uncomment') return;
     if (op.t === 'color') { P.color = op.v; return; }
+    if (op.t === 'mail') { P.mail = Object.assign({ remind: true, recap: true }, P.mail, { [op.k]: op.v }); return; }
     if (op.t === 'usual+') { P.usuals = P.usuals.filter(u => u.id !== op.u.id).concat([op.u]).slice(-40); return; }
     if (op.t === 'usual-') { P.usuals = P.usuals.filter(u => u.id !== op.id); return; }
     const day = P.days[op.d] = P.days[op.d] || {};
@@ -461,6 +462,9 @@ const KEY = DEMO ? 'demo' : (() => {
   if (k) { store.set('key', k); if (!m) history.replaceState(null, '', '#k=' + k); }
   return k;
 })();
+// Buttons in the emails say which screen to open. It happens once, then leaves the address.
+let want = (/[#&]do=(\w+)/.exec(location.hash) || [])[1] || '';
+if (want && !DEMO) history.replaceState(null, '', '#k=' + KEY);
 addEventListener('hashchange', () => { if (!DEMO && /[#&]k=(\w+)/.test(location.hash)) location.reload(); });
 
 const S = {
@@ -541,7 +545,7 @@ async function sync() {
     S.base[j.person.id] = j;
     if (!S.who) S.who = j.person.id;
     S.tries = 0; S.last = Date.now();
-    save(); compute(); draw();
+    save(); compute(); draw(); arrive();
   } catch (e) {
     if (e.code === 'link') return gate(e.message);
     S.tries++;
@@ -891,6 +895,7 @@ function drawMe() {
     h += `<section><div class="head"><h2>Weight</h2><span class="note">Only you see this</span></div>${w.length > 1 ? (drop >= 0.2 ? `<p><b>Down ${drop.toFixed(1)} pounds</b> since you started.</p>` : '') + chart(w) : '<p class="soft">Weigh in twice and your trend starts here.</p>'}</section>`;
     h += `<section><div class="head"><h2>Your usuals</h2><button class="link" data-do="label">Add from a label</button></div>${p.usuals.map(u => `<div class="food"><i>${esc(u.e)}</i><b>${esc(u.n)}</b><span class="acts"><em>${num(u.c)}</em><button class="link" data-unsave="${u.id}">Remove</button></span></div>`).join('') || '<p class="soft">Save a food you eat often and it stays one tap away.</p>'}</section>`;
   }
+  if (p.mail) h += `<section id="mailbox"><h2>Emails</h2>${[['remind', 'Reminder before dinner'], ['recap', 'Monday recap']].map(([k, t]) => `<button class="toggle" data-mail="${k}" role="switch" aria-checked="${p.mail[k]}"><span>${t}</span><i></i></button>`).join('')}</section>`;
   h += `<section><h2>Ten points a day</h2><dl class="pts">${Object.keys(CORE.POINTS).map(k => `<dt>${LINE[k]}</dt><dd>${CORE.POINTS[k]}</dd>`).join('')}</dl></section>
     <section><h2>Your color</h2><div class="swatch">${GLAZES.map(c => `<button data-color="${c}" style="--g:${glaze(c)}" aria-label="${c}" aria-pressed="${p.color === c}"></button>`).join('')}</div></section>`;
   $('#mebody').innerHTML = h;
@@ -1151,6 +1156,7 @@ document.addEventListener('click', e => {
   else if (on('unact')) { dlg.close(); act({ t: 'act-', d: day(), id: d.unact }); }
   else if (on('water')) { buzz(8); act({ t: 'habit', d: day(), k: 'water', v: Math.max(0, Math.min(20, (entry().water || 0) + +d.water)) }); }
   else if (on('color')) act({ t: 'color', v: d.color });
+  else if (on('mail')) act({ t: 'mail', k: d.mail, v: !P().mail[d.mail] });
   else if (b.id === 'words') { if (!ready()) goalPanel(); else { S.hide = !S.hide; store.set('hide', S.hide); draw(); } }
   else if (b.id === 'ping') { S.only = ''; S.tab = d.g ? 'feed' : 'group'; draw(); scrollTo(0, 0); }
   else if (b.id === 'wrap') wrapUp();
@@ -1200,11 +1206,20 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => { if (!document.hidden && !DEMO && S.view && (S.tab === 'feed' || S.tab === 'group') && !dlg.open && !S.todo.length) sync(); }, 45000);
 addEventListener('online', () => { sync(); S.ask.forEach(a => { if (a.err === 'No connection.') a.err = ''; }); think(); });
 
+function arrive() {
+  if (!want || !S.view) return;
+  const w = want; want = '';
+  if (w === 'feed' || w === 'group' || w === 'me' || w === 'mail') { S.tab = w === 'mail' ? 'me' : w; draw(); scrollTo(0, 0); if (w === 'mail' && $('#mailbox')) $('#mailbox').scrollIntoView({ block: 'center' }); }
+  else if (w === 'move') movePanel();
+  else if (w === 'weigh') weighPanel();
+  else if (w === 'food') { if (ready()) $('#what').focus(); else goalPanel(); }
+}
+
 function start() {
   if (!DEMO && !KEY) return gate('Open the personal link you were sent. It has your name on it.');
   if (DEMO) { $('#demo').hidden = false; $('#swap').textContent = store.get('solo', false) ? 'Show it with four groups' : 'Show it with one group'; if (!S.base.me || !S.base.me.feed || store.get('demoday') !== today()) { S.base = demoData(); S.who = 'me'; S.todo = []; S.ask = []; store.set('demoday', today()); save(); } }
   if (!S.who) S.who = Object.keys(S.base)[0] || '';
-  compute(); draw(); pics.tidy();
+  compute(); draw(); arrive(); pics.tidy();
   if (!DEMO) sync();
   think();
   if (!DEMO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1219,7 +1234,7 @@ function demoData() {
     D = [['Salmon, rice and broccoli', '🐟', 560], ['Three street tacos', '🌮', 610], ['Spaghetti and meatballs', '🍝', 640], ['Grilled chicken salad', '🥗', 450]], N = [['Handful of almonds', '🌰', 160], ['Apple', '🍎', 95], ['String cheese', '🧀', 80], ['Two Oreos', '🍪', 105], ['Protein bar', '🍫', 210]];
   let n = 0;
   const f = (x, m, q) => ({ id: 'demo' + (n++), n: x[0], e: x[1], c: x[2], q: q || 1, m }), A = (k, e, m) => ({ id: 'act' + (n++), k, e, m });
-  const me = { id: 'me', name: 'Alex', color: 'coral', days: {}, profile: { sex: 'm', by: 1988, in: 69, act: 'light', pace: 1, custom: 0, lb0: 186 }, usuals: [{ id: 'u1', n: 'Handful of almonds', e: '🌰', c: 160 }, { id: 'u2', n: 'Protein bar', e: '🍫', c: 210 }] };
+  const me = { id: 'me', name: 'Alex', color: 'coral', mail: { remind: true, recap: true }, days: {}, profile: { sex: 'm', by: 1988, in: 69, act: 'light', pace: 1, custom: 0, lb0: 186 }, usuals: [{ id: 'u1', n: 'Handful of almonds', e: '🌰', c: 160 }, { id: 'u2', n: 'Protein bar', e: '🍫', c: 210 }] };
   for (let i = 34; i >= 1; i--) {
     const d = shift(now, -i), foods = [f(pick(M), 'breakfast'), f(pick(L), 'lunch'), f(pick(N), 'snack'), f(pick(N), 'snack'), f(pick(D), 'dinner')];
     if (rnd() < 0.4) foods.push(f(['Ice cream', '🍨', 230], 'snack'));
