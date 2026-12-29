@@ -194,7 +194,7 @@ label.fl{display:block;font-weight:600;font-size:15px;margin-top:16px}
 fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15px;padding:0;margin-bottom:7px}
 .pick{display:grid;gap:7px}
 .pick label{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 15px;border-radius:14px;background:var(--wash);font-weight:600;line-height:1.2;cursor:pointer}
-.pick.side{grid-template-columns:repeat(3,minmax(0,1fr))}.pick.side label{justify-content:center;text-align:center;font-size:15px;padding:8px}
+.pick.side{grid-template-columns:repeat(2,minmax(0,1fr))}.pick.side label{justify-content:center;text-align:center;font-size:15px;padding:8px}
 .pick input{position:absolute;opacity:0}
 .pick label:focus-within{outline:3px solid var(--go)}
 .pick label.sel{background:var(--field);color:#fff}
@@ -1219,7 +1219,7 @@ function demoData() {
     D = [['Salmon, rice and broccoli', '🐟', 560], ['Three street tacos', '🌮', 610], ['Spaghetti and meatballs', '🍝', 640], ['Grilled chicken salad', '🥗', 450]], N = [['Handful of almonds', '🌰', 160], ['Apple', '🍎', 95], ['String cheese', '🧀', 80], ['Two Oreos', '🍪', 105], ['Protein bar', '🍫', 210]];
   let n = 0;
   const f = (x, m, q) => ({ id: 'demo' + (n++), n: x[0], e: x[1], c: x[2], q: q || 1, m }), A = (k, e, m) => ({ id: 'act' + (n++), k, e, m });
-  const me = { id: 'me', name: 'Alex', color: 'coral', days: {}, profile: { sex: 'x', by: 1988, in: 69, act: 'light', pace: 1, custom: 0, lb0: 186 }, usuals: [{ id: 'u1', n: 'Handful of almonds', e: '🌰', c: 160 }, { id: 'u2', n: 'Protein bar', e: '🍫', c: 210 }] };
+  const me = { id: 'me', name: 'Alex', color: 'coral', days: {}, profile: { sex: 'm', by: 1988, in: 69, act: 'light', pace: 1, custom: 0, lb0: 186 }, usuals: [{ id: 'u1', n: 'Handful of almonds', e: '🌰', c: 160 }, { id: 'u2', n: 'Protein bar', e: '🍫', c: 210 }] };
   for (let i = 34; i >= 1; i--) {
     const d = shift(now, -i), foods = [f(pick(M), 'breakfast'), f(pick(L), 'lunch'), f(pick(N), 'snack'), f(pick(N), 'snack'), f(pick(D), 'dinner')];
     if (rnd() < 0.4) foods.push(f(['Ice cream', '🍨', 230], 'snack'));
