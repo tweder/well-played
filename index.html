@@ -256,7 +256,7 @@ fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15p
       <div class="quick" id="quick" hidden><button data-small="Small bite" data-e="🍪" data-c="100"><b>Small</b>about 100</button><button data-small="Medium snack" data-e="🥨" data-c="250"><b>Medium</b>about 250</button><button data-small="Big meal" data-e="🍛" data-c="650"><b>Large</b>about 650</button></div>
       <div class="row" id="usuals" aria-label="Your usuals"></div><input type="file" accept="image/*" multiple id="labelfile" hidden>
       <button class="ping" id="ping" hidden></button>
-      <div id="list"></div><p class="note" id="adj" style="margin-top:10px"></p><button class="clear" id="wrap"></button>
+      <div id="list"></div><button class="clear" id="wrap"></button>
       <section id="week"></section>
     </div>
   </div></main>
@@ -321,10 +321,13 @@ const CORE = (() => {
   const eaten = day => (day && day.foods || []).reduce((s, f) => s + Math.round(f.c * (f.q || 1)), 0);
   const counted = day => Math.round(eaten(day) * (day && day.f || 1));
 
+  // Once the scale has something to say, the daily number moves a little to match. It never goes under the floor.
+  const limit = (b, f, p) => !b || !f || f === 1 ? b : Math.max(floorFor(p), r10(b / f));
+
   const minutes = day => (day && day.acts || []).reduce((s, a) => s + a.m, 0);
 
   function ticks(day, p) {
-    const d = day || {}, z = zone(d.b || 0, p), c = counted(d);
+    const d = day || {}, z = zone(limit(d.b || 0, d.f, p), p), c = eaten(d);
     return {
       log: !!d.done && (d.foods || []).length > 0,
       budget: !!d.done && d.b > 0 && c >= z.lo && c <= z.hi,
@@ -426,7 +429,7 @@ const CORE = (() => {
   }
 
 
-  return { ACTIVITY, PACES, POINTS, WATER, MOVE, AUDIT, MEALS, adult, floorFor, bmi, maintenance, paces, budget, zone, eaten, counted, minutes,
+  return { ACTIVITY, PACES, POINTS, WATER, MOVE, AUDIT, MEALS, adult, floorFor, bmi, maintenance, paces, budget, zone, limit, eaten, counted, minutes,
            ticks, points, shared, trendWeight, audit, apply, refresh, score, burn, deficit, streak, toNum, toDay };
 })();
 
@@ -670,11 +673,12 @@ const done = () => !!entry().done;
 const ACTS = [['Walk', '🚶'], ['Run', '🏃'], ['Bike', '🚴'], ['Weights', '🏋️'], ['Yoga', '🧘'], ['Swim', '🏊'], ['Ski', '⛷️'], ['Hike', '🥾'], ['Other', '⭐']];
 const TAPS = ['❤️', '😋', '🔥', '👏', '💪', '😂'];
 const ready = () => !!P().profile;
-function budgetNow(d) {
+function baseNow(d) {
   const p = P(), e = p.days[d] || {};
   if (e.done && e.b) return e.b;
   return p.profile ? CORE.budget(p.profile, CORE.trendWeight(p.days, d, p.profile.lb0), +d.slice(0, 4)) : 0;
 }
+const budgetNow = d => CORE.limit(baseNow(d), factorNow(d), P().profile);
 const factorNow = d => { const e = P().days[d] || {}; return e.done && e.f ? e.f : CORE.audit(P().days, P().profile, d).f; };
 
 // Saved foods, plus anything logged at least twice, with the ones you usually have at this meal first.
@@ -734,7 +738,7 @@ function draw() {
 }
 
 function drawToday() {
-  const p = P(), e = entry(), d = day(), r = CORE.score(p, d), on = ready(), b = on ? budgetNow(d) : 0, f = factorNow(d), ate = Math.round(CORE.eaten(e) * f), left = b - ate;
+  const p = P(), e = entry(), d = day(), r = CORE.score(p, d), on = ready(), b = on ? budgetNow(d) : 0, ate = CORE.eaten(e), left = b - ate;
   $('#hello').textContent = S.day ? nice(d, { weekday: 'long' }) : 'Hi, ' + p.name;
   $('#days').innerHTML = ['Today', 'Yesterday'].map((n, i) => `<button data-day="${i}" aria-pressed="${S.day === i}">${n}</button>`).join('');
   if (S.color !== p.color) { $('#heart').innerHTML = bigHeart(p.color); S.color = p.color; }
@@ -745,7 +749,7 @@ function drawToday() {
   S.shown = { key: d, pts: r.pts };
   if (more && !calm && $('#heart').animate) $('#heart').animate([{ scale: 1 }, { scale: 1.16, offset: 0.2 }, { scale: 0.97, offset: 0.4 }, { scale: 1.1, offset: 0.6 }, { scale: 1 }], { duration: 700, easing: 'ease-out' });
 
-  const gap = on && p.profile.in ? Math.round((CORE.burn(p, d) - ate) / 10) * 10 : 0;
+  const gap = on && p.profile.in ? Math.round((CORE.burn(p, d) - ate * factorNow(d)) / 10) * 10 : 0;
   $('#words').innerHTML = !on ? '<span style="font-size:32px;line-height:1.08">What\'s your goal?</span><p>Pick a pace and get your daily calories.</p><p><span class="set" style="display:inline-block;margin-top:4px">Set my budget</span></p>'
     : S.hide ? '<b style="font-size:64px;line-height:1.2">•••</b><p>Tap to show your numbers</p>'
     : `<b>${num(Math.abs(left))}</b><span>${left >= 0 ? 'calories left' : 'calories over'}</span><p>${num(ate)} of ${num(b)}${done() && gap > 0 ? `. You finished ${num(gap)} under what you burn.` : ''}</p>`;
@@ -753,7 +757,7 @@ function drawToday() {
   $('#fuel').innerHTML = `<i style="width:${Math.min(100, b ? ate / b * 100 : 0)}%"></i>`;
   $('#trio').innerHTML = trio(p, e, d);
   $('#eat').hidden = !on;
-  if (on) drawFood(p, e, d, b, f, ate);
+  if (on) drawFood(p, e, d);
 
   const c = !S.day && S.view.cheers || [], mine = S.view.feed.find(x => replies(x).length), n = S.view.feed.find(x => x.by !== p.id && x.at > since(x.g)), y = mine && replies(mine)[0];
   const line = mine ? `<b>${esc(y.name)}</b> ${y.text ? 'commented on' : 'sent ' + esc(y.e) + ' for'} your ${esc(mine.n)}` : n ? `<b>${esc(n.name)}</b> shared ${esc(n.n)}` : c.length ? `<b>${esc(c.slice(0, 2).join(' and '))}</b> ${c.length > 1 ? 'say' : 'says'} well played` : '';
@@ -770,11 +774,11 @@ function trio(p, e, d) {
     <div class="tri"><button class="hit" data-do="weigh" aria-label="${e.w ? 'Change today\'s weight' : 'Weigh in'}"><em class="mini" aria-hidden="true"></em><b>${S.hide && (e.w || last) ? '•••' : e.w ? e.w.toFixed(1) : last ? `<u>${p.days[last].w.toFixed(1)}</u>` : '<u>lb</u>'}</b><span>${e.w ? 'Weighed in' : 'Weigh in'}</span></button></div>`;
 }
 
-function drawFood(p, e, d, b, f, ate) {
+function drawFood(p, e, d) {
   const foods = e.foods || [], m = mealNow(), can = S.view.groups.length > 0;
   $('#meals').innerHTML = CORE.MEALS.map(k => `<button data-meal="${k}" aria-pressed="${k === m}">${k === 'snack' ? 'Snack' : MEAL[k]}</button>`).join('');
   $('#usuals').innerHTML = usuals().map((x, i) => `<button class="chip" data-usual="${i}"><i>${esc(x.e)}</i><span>${esc(x.n)}${S.hide ? '' : `<small>${num(x.c)}</small>`}</span></button>`).join('') +
-    `<button class="chip" data-do="label">${I.cam.replace('<svg', '<svg width="24" height="24"')}<span>Add from a label<small>Makes a button</small></span></button>`;
+    `<button class="chip" data-do="label">${I.cam.replace('<svg', '<svg width="24" height="24"')}<span>Add from a label</span></button>`;
   const wait = S.ask.filter(a => a.d === d && a.kind !== 'label'), groups = CORE.MEALS.map(k => ({ k, list: foods.filter(x => (x.m || 'snack') === k), wait: wait.filter(a => a.m === k) })).filter(g => g.list.length || g.wait.length);
   $('#list').innerHTML = groups.map(g => `<div class="meal"><b>${MEAL[g.k]}</b><span>${S.hide || !g.list.length ? '' : num(CORE.eaten({ foods: g.list }))}</span>${can && g.list.length ? `<button class="tiny" data-share="${g.k}">${I.share}Share</button>` : ''}</div>` +
     g.list.map(x => `<button class="food" data-food="${x.id}"><i>${esc(x.e)}</i><b>${esc(x.n)}${x.q && x.q !== 1 ? ' <span class="soft">× ' + x.q + '</span>' : ''}</b><em>${S.hide ? '' : num(x.c * (x.q || 1))}</em></button>`).join('') +
@@ -782,11 +786,9 @@ function drawFood(p, e, d, b, f, ate) {
       ? `<div class="food"><i>🤔</i><span><b>${esc(a.text || 'Your photo')}</b><br><span class="note">${esc(a.err)}</span></span><span class="acts"><button class="link" data-retry="${a.id}">Retry</button><button class="link" data-type="${a.id}">Type it</button></span></div>`
       : `<div class="food wait"><i>🥄</i><span>${a.text ? 'Counting ' + esc(a.text) : 'Looking at your photo'}</span><em></em></div>`).join('')).join('') ||
     '<p class="soft" style="padding-top:10px">Snap a photo, or type something like “six almonds and a Diet Coke”.</p>';
-  $('#adj').hidden = f === 1 || S.hide || !foods.length;
-  $('#adj').textContent = `Your scale check ${f > 1 ? 'adds' : 'takes off'} ${Math.round(Math.abs(f - 1) * 100)}%, so ${num(CORE.eaten(e))} counts as ${num(ate)}.`;
   const c = $('#wrap');
   c.className = 'clear' + (done() ? ' done' : '');
-  c.innerHTML = done() ? 'Add something I missed<small>Opens the day back up</small>' : 'Finish my day<small>All my food is in</small>';
+  c.innerHTML = done() ? 'Add something I missed' : 'Finish my day<small>All my food is in</small>';
   c.disabled = !foods.length && !done();
   c.style.opacity = c.disabled ? 0.45 : 1;
   $('#week').innerHTML = weekHTML(p);
@@ -796,7 +798,7 @@ function drawFood(p, e, d, b, f, ate) {
 function weekHTML(p) {
   const now = CORE.toNum(today()), mon = now - ((now + 3) % 7), days = Array.from({ length: 7 }, (_, i) => CORE.toDay(mon + i)), D = CORE.deficit(p, days[0], today());
   const top = 1.35, bars = days.map((d, i) => {
-    const b = budgetNow(d <= today() ? d : today()), n = Math.round(CORE.eaten(p.days[d]) * factorNow(d)), h = Math.min(top, n / b);
+    const b = budgetNow(d <= today() ? d : today()), n = CORE.eaten(p.days[d]), h = Math.min(top, n / b);
     return `<div class="${d === today() ? 'now' : ''}"><u><i class="${n > b ? 'past' : ''}" style="height:${h / top * 100}%"></i></u>${'MTWTFSS'[i]}</div>`;
   }).join('');
   const lb = Math.abs(D.sum / 3500);
@@ -824,11 +826,11 @@ function drawGroup() {
   const g = gs.length === 1 ? gs[0] : gs.find(x => x.name === S.group);
   if (g) return drawBoard(g, gs.length > 1);
   const w = Math.max(...gs.map(x => x.rows.find(r => r.id === P().id).week));
-  $('#grouptop').innerHTML = `<div class="top"><h1>Your groups</h1></div><p class="lead">${w ? `${plural(w, 'point')} this week, counting in all ${gs.length}.` : `One log counts in all ${gs.length}.`}</p>`;
+  $('#grouptop').innerHTML = `<div class="top"><h1>Your groups</h1></div>${w ? `<p class="lead">${plural(w, 'point')} this week</p>` : ''}`;
   const list = gs.map(x => ({ x, s: standing(x, true) })).sort((a, b) => a.s.over - b.s.over || a.s.early - b.s.early);
   $('#grouplist').innerHTML = `<div class="cards">${list.map(({ x, s }) => { const n = news(x.name); return `<button class="gcard" data-group="${esc(x.name)}"><span class="gname">${esc(x.name)}${n ? `<b class="pill">${n} new</b>` : ''}</span><span class="note">${s.when || 'Coming up'}</span>
     <span class="grow"><span class="place">${s.early ? '' : `<b>${nth(s.place)}</b> of ${s.rows.length}`}</span><span class="gline">${esc(s.line)}</span></span>
-    <span class="faces">${s.rows.slice(0, 9).map(r => heart(r.color, r.t.food)).join('')}${s.rows.length > 9 ? `<small>+${s.rows.length - 9}</small>` : ''}</span></button>`; }).join('')}</div><p class="note" style="margin-top:16px">A filled heart means they've logged food today.</p>`;
+    <span class="faces">${s.rows.slice(0, 9).map(r => heart(r.color, r.t.food)).join('')}${s.rows.length > 9 ? `<small>+${s.rows.length - 9}</small>` : ''}</span></button>`; }).join('')}</div>`;
 }
 
 function drawBoard(g, back) {
@@ -840,12 +842,11 @@ function drawBoard(g, back) {
   const teams = {};
   s.rows.forEach(r => { if (r.team) (teams[r.team] = teams[r.team] || []).push(r[s.key]); });
   const T = Object.keys(teams).map(t => ({ t, a: teams[t].reduce((x, y) => x + y, 0) / teams[t].length })).sort((a, b) => b.a - a.a);
-  $('#grouplist').innerHTML = `<section style="padding-top:14px">${s.early ? '<p class="soft" style="padding:10px 0">Log now to get the hang of it. Points start counting on day one.</p>' : ''}
+  $('#grouplist').innerHTML = `<section style="padding-top:14px">${s.early ? '<p class="soft" style="padding:10px 0">Warm up now. Points start on day one.</p>' : ''}
     ${T.map(x => `<div class="team"><span>${esc(x.t)}</span><span>${x.a.toFixed(1)} <span class="note">per person</span></span></div>`).join('')}
     ${s.rows.map(r => { const sent = v.sent.includes(r.id); return `<div class="racer"><span class="nm"><b>${esc(r.id === me ? 'You' : r.name)}</b>${r.streak > 1 ? `<span class="note">${r.streak}-day streak</span>` : ''}</span><em>${r[s.key]}</em>${r.id === me ? '' : `<button class="cheer ${sent ? 'on' : ''}" data-cheer="${r.id}" aria-label="${sent ? 'You told ' + esc(r.name) + ' well played' : 'Tell ' + esc(r.name) + ' well played'}">👏</button>`}
       ${pulse(r.recent.slice(14 - n), slots, r.color)}<div class="did">${DID.map(([k, t]) => `<span class="${r.t[k] ? 'yes' : ''}">${t}</span>`).join('')}</div></div>`; }).join('')}
-    <button class="btn plain" data-only="${esc(g.name)}">${posts ? `See what ${esc(g.name)} shared${fresh ? `, ${fresh} new` : ''}` : `Be the first to share in ${esc(g.name)}`}</button>
-    <p class="note" style="margin-top:14px">Each beat is a day, and taller is better. The labels show what's done today. Nobody sees calories or weight.</p></section>`;
+    <button class="btn plain" data-only="${esc(g.name)}">${posts ? `See what ${esc(g.name)} shared${fresh ? `, ${fresh} new` : ''}` : `Be the first to share in ${esc(g.name)}`}</button></section>`;
 }
 
 /* One feed for everything. Posts say which group they're in only if you're in more than one. */
@@ -878,21 +879,17 @@ function drawFeed() {
 }
 
 function drawMe() {
-  const p = P(), now = today(), prof = p.profile, b = prof ? budgetNow(now) : 0;
+  const p = P(), now = today(), prof = p.profile, b = prof ? budgetNow(now) : 0, base = prof ? baseNow(now) : 0;
   $('#metop').innerHTML = `<div class="top"><h1 style="display:flex;gap:9px;align-items:center">${heart(p.color, true)}${esc(p.name)}</h1></div>`;
   let h = '';
   if (!b) h += '<section><div class="card"><h2>No calorie budget yet</h2><p class="soft" style="margin-top:6px">Tell the app your goal and it works out the number. Nobody else sees it.</p><button class="btn go" data-do="goal">Set my budget</button></div></section>';
   else {
     const m = prof.in ? Math.round(CORE.burn(p, now) / 10) * 10 : 0, pace = prof.custom ? 'Your own number' : prof.pace ? `To lose about ${prof.pace === 0.5 ? 'half a pound' : prof.pace === 1 ? '1 pound' : prof.pace + ' pounds'} a week` : 'To hold steady';
-    h += `<section><div class="card"><h2>Your daily budget</h2><p class="big" style="margin-top:10px">${num(b)}</p><p class="soft" style="margin-top:6px">${pace}.${m > b ? ` You burn about ${num(m)} a day, so that's a ${num(m - b)} calorie deficit.` : ''}</p><button class="btn plain" data-do="goal">Change my goal</button></div></section>`;
+    h += `<section><div class="card"><h2>Your daily budget</h2><p class="big" style="margin-top:10px">${num(b)}</p><p class="soft" style="margin-top:6px">${pace}${m > base ? `, a ${num(m - base)} calorie deficit each day` : ''}.</p><button class="btn plain" data-do="goal">Change my goal</button></div></section>`;
     const w = Object.keys(p.days).filter(d => p.days[d].w > 0).sort().map(d => ({ n: CORE.toNum(d), d, w: p.days[d].w }));
     const drop = w.length > 1 ? CORE.trendWeight(p.days, w[Math.min(6, w.length - 1)].d) - CORE.trendWeight(p.days, now) : 0;
     h += `<section><div class="head"><h2>Weight</h2><span class="note">Only you see this</span></div>${w.length > 1 ? (drop >= 0.2 ? `<p><b>Down ${drop.toFixed(1)} pounds</b> since you started.</p>` : '') + chart(w) : '<p class="soft">Weigh in twice and your trend starts here.</p>'}</section>`;
-    const a = CORE.audit(p.days, prof, now), off = Math.round(Math.abs(a.f - 1) * 100), pct = (Math.min(1, a.span / a.need.days) + Math.min(1, a.weighs / a.need.weighs) + Math.min(1, a.logged / a.need.logged)) / 3;
-    h += `<section><div class="card"><h2>Scale check</h2>${a.ready
-      ? `<p style="margin-top:6px">${a.f === 1 ? 'Your logs and your scale agree. Nothing to correct.' : `Going by your scale, your food estimates run about ${off}% ${a.f > 1 ? 'low' : 'high'}. The app now ${a.f > 1 ? 'adds that in' : 'takes that off'}, so your budget stays honest.`}</p>`
-      : `<p class="soft" style="margin-top:6px">After four weeks, the app compares your logs with your scale and corrects your estimates.</p><div class="bar"><i style="width:${pct * 100}%"></i></div><p class="note" style="margin-top:9px">${Math.min(a.weighs, a.need.weighs)} of ${a.need.weighs} weigh-ins, ${Math.min(a.logged, a.need.logged)} of ${a.need.logged} finished days</p>`}</div></section>`;
-    h += `<section><div class="head"><h2>Your usuals</h2><button class="link" data-do="label">Add from a label</button></div>${p.usuals.map(u => `<div class="food"><i>${esc(u.e)}</i><b>${esc(u.n)}</b><span class="acts"><em>${num(u.c)}</em><button class="link" data-unsave="${u.id}">Remove</button></span></div>`).join('') || '<p class="soft">Anything you log twice becomes a button by itself. To keep one for good, open a food and save it.</p>'}</section>`;
+    h += `<section><div class="head"><h2>Your usuals</h2><button class="link" data-do="label">Add from a label</button></div>${p.usuals.map(u => `<div class="food"><i>${esc(u.e)}</i><b>${esc(u.n)}</b><span class="acts"><em>${num(u.c)}</em><button class="link" data-unsave="${u.id}">Remove</button></span></div>`).join('') || '<p class="soft">Save a food you eat often and it stays one tap away.</p>'}</section>`;
   }
   h += `<section><h2>Ten points a day</h2><dl class="pts">${Object.keys(CORE.POINTS).map(k => `<dt>${LINE[k]}</dt><dd>${CORE.POINTS[k]}</dd>`).join('')}</dl></section>
     <section><h2>Your color</h2><div class="swatch">${GLAZES.map(c => `<button data-color="${c}" style="--g:${glaze(c)}" aria-label="${c}" aria-pressed="${p.color === c}"></button>`).join('')}</div></section>`;
@@ -1072,7 +1069,7 @@ function goalPanel() {
     if (!ready(x) || !CORE.adult(x, year)) { $('#paces').innerHTML = `<p class="soft">${ready(x) ? 'Calorie budgets are for adults.' : 'Fill in the boxes above to see your options.'}</p>`; return; }
     const list = CORE.paces(x, x.lb, year), low = CORE.floorFor(x);
     if (!list.find(o => o.pace === q.pace && o.ok)) q.pace = list.filter(o => o.ok).pop().pace;
-    $('#paces').innerHTML = list.map(o => `<label class="${o.ok ? (o.pace === q.pace ? 'sel' : '') : 'off'}"><input type="radio" name="pace" value="${o.pace}" ${o.pace === q.pace ? 'checked' : ''} ${o.ok ? '' : 'disabled'}><span>${NAMES[o.pace]}${o.why === 'floor' ? `<small>Goes under ${num(low)}, the usual minimum without a doctor</small>` : o.why === 'slim' ? '<small>Not a good idea at your height and weight</small>' : ''}</span>${o.ok ? `<em>${num(o.cal)}</em>` : ''}</label>`).join('');
+    $('#paces').innerHTML = list.map(o => `<label class="${o.ok ? (o.pace === q.pace ? 'sel' : '') : 'off'}"><input type="radio" name="pace" value="${o.pace}" ${o.pace === q.pace ? 'checked' : ''} ${o.ok ? '' : 'disabled'}><span>${NAMES[o.pace]}${o.why === 'floor' ? `<small>Goes under ${num(low)}, the usual minimum without a doctor</small>` : o.why === 'slim' ? '<small>Not a good idea at your height and weight</small>' : ''}</span>${o.ok ? `<em>${num(CORE.limit(o.cal, factorNow(today()), x))}</em>` : ''}</label>`).join('');
   };
   form.oninput = e => { if (e.target.name === 'pace') q.pace = +e.target.value; paint(); };
   paint();
@@ -1090,7 +1087,7 @@ function goalPanel() {
 function wrapUp() {
   if (done()) return act({ t: 'done', d: day(), v: false });
   if (S.ask.some(a => a.d === day() && a.kind !== 'label')) return say('One food is still being counted.');
-  const z = CORE.zone(budgetNow(day()), P().profile), ate = Math.round(CORE.eaten(entry()) * factorNow(day()));
+  const z = CORE.zone(budgetNow(day()), P().profile), ate = CORE.eaten(entry());
   if (ate < z.lo) return panel(`<h2>Is that everything?</h2><p style="margin-top:8px">${num(ate)} is a very light day. Days under ${num(z.lo)} don't earn the budget bonus, so add anything you missed.</p><button class="btn go" data-do="back">Add something</button><button class="btn plain" data-do="finish">That's everything</button>`);
   finish();
 }
@@ -1100,7 +1097,7 @@ function finish() {
   buzz([15, 40, 25]);
   scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
   act({ t: 'done', d: day(), v: true });
-  const go = () => { const p = P(), d = day(), r = CORE.score(p, d), pts = CORE.POINTS, left = budgetNow(d) - CORE.counted(entry()), gap = p.profile.in ? Math.round((CORE.burn(p, d) - CORE.counted(entry())) / 10) * 10 : 0;
+  const go = () => { const p = P(), d = day(), r = CORE.score(p, d), pts = CORE.POINTS, left = budgetNow(d) - CORE.eaten(entry()), gap = p.profile.in ? Math.round((CORE.burn(p, d) - CORE.counted(entry())) / 10) * 10 : 0;
     burst(heartEl);
     panel(`<p class="big" style="font-size:60px">${num(Math.abs(left))}</p><h2 style="font-size:26px">${left >= 0 ? 'under budget' : 'over budget'}</h2>${gap > 0 ? `<p class="soft" style="margin-top:4px">A ${num(gap)} calorie deficit for ${S.day ? 'yesterday' : 'today'}.</p>` : ''}
       <ul class="tally">${Object.keys(pts).map(k => `<li class="${r.t[k] ? '' : 'no'}">${LINE[k]}<b>${r.t[k] ? '+' + pts[k] : ''}</b></li>`).join('')}<li style="border:0;font-size:20px">Points<b>${r.pts} of 10</b></li></ul>
