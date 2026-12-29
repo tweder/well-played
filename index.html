@@ -457,7 +457,7 @@ const CORE = (() => {
 })();
 
 /* ---------- Setup ---------- */
-const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-29 3027f2';
+const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-29 7e319a';
 const API = CFG.api || '', DEMO = !API;
 const GLAZES = ['coral', 'blue', 'sun', 'plum', 'orange', 'teal', 'pink', 'lime'];
 const MEAL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
@@ -602,7 +602,7 @@ function save() {
 
 /* ---------- Turning words and photos into calories ---------- */
 const known = text => {
-  const t = text.toLowerCase().trim(), memo = store.get('memo2', {});
+  const t = text.toLowerCase().trim(), memo = store.get('memo3', {});
   if (memo[t]) return memo[t];
   const m = /^(.*?)[\s,:(]*(\d{1,4})\s*(?:k?cals?|calories)\b\)?\s*$/i.exec(text.trim());
   if (m) { const n = m[1].replace(/[\s,:(–-]+$/, '') || 'Food'; return [{ n, e: guessEmoji(n), c: +m[2] }]; }
@@ -651,7 +651,7 @@ async function think() {
     const items = await estimate(a);
     S.ask = S.ask.filter(x => x !== a);
     if (!items.length) throw Object.assign(new Error(a.img ? 'No food spotted. Add a few words to help.' : 'No food spotted. Try describing it.'), { code: 'none' });
-    if (a.text && !a.img) { const memo = store.get('memo2', {}); memo[a.text.toLowerCase().trim()] = items; store.set('memo2', memo); }
+    if (a.text && !a.img && items.every(i => i.pr != null)) { const memo = store.get('memo3', {}); memo[a.text.toLowerCase().trim()] = items; store.set('memo3', memo); }
     if (a.kind === 'label') {
       act(...items.map(i => ({ t: 'usual+', u: Object.assign({ id: uid(), n: i.n, e: i.e, c: i.c }, grams(i)) })));
       say(items.length === 1 ? items[0].n + ' is in your usuals.' : items.length + ' foods are in your usuals.');
