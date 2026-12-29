@@ -1052,7 +1052,7 @@ function goalPanel() {
   const p = P(), year = +today().slice(0, 4), q = Object.assign({ sex: '', by: '', in: 0, act: 'light', pace: 1, custom: 0 }, p.profile), now = CORE.trendWeight(p.days, today(), q.lb0 || 0);
   const opt = (name, list, val) => list.map(o => `<label class="${o[0] === val ? 'sel' : ''}"><input type="radio" name="${name}" value="${o[0]}" ${o[0] === val ? 'checked' : ''}>${o[1]}</label>`).join('');
   panel(`<form id="gform"><h2>Your calorie budget</h2><p class="soft" style="margin-top:6px">Only you see any of this.</p>
-    <fieldset><legend>Which formula fits you?</legend><div class="pick side">${opt('sex', [['f', 'Female'], ['m', 'Male'], ['x', 'Between']], q.sex)}</div></fieldset>
+    <fieldset><legend>Sex</legend><div class="pick side">${opt('sex', [['f', 'Female'], ['m', 'Male']], q.sex)}</div></fieldset>
     <div class="f2"><label class="fl">Birth year<input id="gby" inputmode="numeric" maxlength="4" autocomplete="off" value="${q.by}"></label><label class="fl">Weight, pounds<input id="glb" inputmode="decimal" autocomplete="off" value="${now ? Math.round(now * 10) / 10 : ''}"></label></div>
     <div class="f2"><label class="fl">Height, feet<input id="gft" inputmode="numeric" maxlength="1" autocomplete="off" value="${q.in ? Math.floor(q.in / 12) : ''}"></label><label class="fl">Inches<input id="gin" inputmode="numeric" maxlength="4" autocomplete="off" value="${q.in ? q.in % 12 : ''}"></label></div>
     <fieldset><legend>A normal week for you</legend><div class="pick">${opt('act', [['sit', '<span>Mostly sitting</span>'], ['light', '<span>On my feet some, or a workout or two</span>'], ['active', '<span>Workouts 3 to 5 days</span>'], ['very', '<span>Hard exercise most days</span>']], q.act)}</div></fieldset>
