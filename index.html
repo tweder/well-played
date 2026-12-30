@@ -254,6 +254,10 @@ fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15p
 .demo{background:var(--field2);color:#fff;font-size:15px;text-align:center;padding:9px 16px;line-height:1.3}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
+.keep{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center;margin-top:14px;padding:14px}.keep img{border-radius:13px;display:block}.keep h2{font-size:19px}.keep div{grid-column:1/-1;display:flex;gap:9px}.keep .btn{margin:0;min-height:48px;padding:0 6px;font-size:min(17px,5vw)}
+.how{list-style:none;margin:8px 0 0;padding:0;counter-reset:n}.how li{display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:start;padding:13px 0;border-bottom:1px solid var(--line);font-size:18px;line-height:1.75;counter-increment:n}.how li::before{content:counter(n);width:32px;height:32px;border-radius:99px;background:var(--fill);color:var(--sheet);font-weight:800;line-height:32px;text-align:center}.how small{display:block;font-size:15px;line-height:1.4;color:var(--soft)}
+.key{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:10px;background:var(--wash);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:700;line-height:1.35;vertical-align:middle}.key svg{width:22px;height:22px;flex:none}
+
 </style>
 </head>
 <body>
@@ -275,6 +279,7 @@ fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15p
       <div class="quick" id="quick" hidden><button data-small="Small bite" data-e="🍪" data-c="100"><b>Small</b>about 100</button><button data-small="Medium snack" data-e="🥨" data-c="250"><b>Medium</b>about 250</button><button data-small="Big meal" data-e="🍛" data-c="650"><b>Large</b>about 650</button></div>
       <div class="row" id="usuals" aria-label="Your usuals"></div><input type="file" accept="image/*" multiple id="labelfile" hidden>
       <button class="ping" id="ping" hidden></button>
+      <div id="home" hidden></div>
       <div id="list"></div><button class="clear" id="wrap"></button>
       <section id="week"></section>
     </div>
@@ -404,6 +409,7 @@ const CORE = (() => {
     if (['cheer', 'post', 'react', 'comment'].indexOf(op.t) >= 0) return;
     if (op.t === 'unpost' || op.t === 'uncomment') return;
     if (op.t === 'color') { P.color = op.v; return; }
+    if (op.t === 'home') { P.home = true; return; }
     if (op.t === 'mail') { P.mail = Object.assign({ remind: true, recap: true }, P.mail, { [op.k]: op.v }); return; }
     if (op.t === 'usual+') { P.usuals = P.usuals.filter(u => u.id !== op.u.id).concat([op.u]).slice(-40); return; }
     if (op.t === 'usual-') { P.usuals = P.usuals.filter(u => u.id !== op.id); return; }
@@ -457,7 +463,7 @@ const CORE = (() => {
 })();
 
 /* ---------- Setup ---------- */
-const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-29 7e319a';
+const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-30 771f49';
 const API = CFG.api || '', DEMO = !API;
 const GLAZES = ['coral', 'blue', 'sun', 'plum', 'orange', 'teal', 'pink', 'lime'];
 const MEAL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
@@ -468,6 +474,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const ymd = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const shift = (d, n) => CORE.toDay(CORE.toNum(d) + n);
 const nice = (d, o) => new Date(CORE.toNum(d) * 864e5).toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, o || { month: 'short', day: 'numeric' }));
+const ICON = 'icon-192.png';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 const glaze = c => 'var(--' + (GLAZES.includes(c) ? c : 'coral') + ')';
@@ -756,6 +763,9 @@ function usuals() {
 
 /* ---------- Drawing ---------- */
 const I = {
+  lines: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.500" y="3.500" width="17" height="17" rx="4.500"/><path d="M12 8v8M8 12h8"/></svg>',
   left: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8.5A1.5 1.5 0 0 1 4.500 7H7.500l1.500-2.500h6L16.500 7h3A1.500 1.500 0 0 1 21 8.500v9A1.500 1.500 0 0 1 19.500 19h-15A1.500 1.500 0 0 1 3 17.500z"/><circle cx="12" cy="12.800" r="3.600"/></svg>',
@@ -796,6 +806,7 @@ function draw() {
   const n = news();
   $('#badge').hidden = !n; $('#badge').textContent = n > 9 ? '9+' : n;
   ({ today: drawToday, group: drawGroup, feed: drawFeed, me: drawMe })[S.tab]();
+  if (FROMHOME && !DEMO && !P().home && !S.told) { S.told = 1; setTimeout(() => act({ t: 'home' }), 0); }
 }
 
 function drawToday() {
@@ -828,6 +839,7 @@ function drawToday() {
   $('#ping').dataset.g = mine ? mine.g : n ? n.g : '';
   $('#ping').hidden = !line || !canEdit();
   $('#ping').innerHTML = line;
+  drawHome();
 }
 
 // Water, activity and weight, big and always first.
@@ -961,6 +973,7 @@ function drawMe() {
     h += `<section><div class="head"><h2>Your usuals</h2><button class="link" data-do="label">Add from a label</button></div>${p.usuals.map(u => `<div class="food"><i>${esc(u.e)}</i><b>${esc(u.n)}</b><span class="acts"><em>${num(u.c)}</em><button class="link" data-unsave="${u.id}">Remove</button></span></div>`).join('') || '<p class="soft">Save a food you eat often and it stays one tap away.</p>'}</section>`;
   }
   if (p.mail) h += `<section id="mailbox"><h2>Emails</h2>${[['remind', 'Reminder before dinner'], ['recap', 'Monday recap']].map(([k, t]) => `<button class="toggle" data-mail="${k}" role="switch" aria-checked="${p.mail[k]}"><span>${t}</span><i></i></button>`).join('')}</section>`;
+  if ((S.phone || PHONE) && !FROMHOME) h += '<section><h2>Home Screen</h2><button class="btn plain" data-do="home">Add Well Played to my Home Screen</button></section>';
   h += `<section><h2>Ten points a day</h2><dl class="pts">${Object.keys(CORE.POINTS).map(k => `<dt>${LINE[k]}</dt><dd>${CORE.POINTS[k]}</dd>`).join('')}</dl></section>
     <section><h2>Your color</h2><div class="swatch">${GLAZES.map(c => `<button data-color="${c}" style="--g:${glaze(c)}" aria-label="${c}" aria-pressed="${p.color === c}"></button>`).join('')}</div></section>
     <section><h2>Got an idea, or hit a snag?</h2><button class="btn plain" data-do="tell">Send a note</button></section>`;
@@ -975,6 +988,42 @@ function chart(w) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight from ${last[0].w} to ${last[last.length - 1].w} pounds"><g fill="currentColor" opacity=".28">${last.map(x => `<circle cx="${X(x.n).toFixed(1)}" cy="${Y(x.w).toFixed(1)}" r="3.200"/>`).join('')}</g><polyline fill="none" stroke="${glaze(P().color)}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" points="${avg.map(x => X(x.n).toFixed(1) + ',' + Y(x.w).toFixed(1)).join(' ')}"/>
     <text x="${X(end.n) + 9}" y="${Y(end.w) + 6}" font-size="19" font-weight="800" fill="currentColor">${end.w.toFixed(0)}</text>
     <g font-size="15" fill="currentColor" opacity=".7"><text x="4" y="${H - 2}">${nice(last[0].d)}</text><text x="${X(z)}" y="${H - 2}" text-anchor="end">${nice(last[last.length - 1].d)}</text></g></svg>`;
+}
+
+/* ---------- Keeping it on the Home Screen ----------
+   Safari can't add itself, so iPhones get steps. Its Version number is the real one; the iOS number beside it stopped changing. */
+const UA = navigator.userAgent, FROMHOME = !!navigator.standalone || matchMedia('(display-mode:standalone)').matches || matchMedia('(display-mode:fullscreen)').matches;
+const PHONE = (() => {
+  if (/Android/.test(UA)) return 'android';
+  if (!/iP(hone|od)/.test(UA)) return '';
+  if (/CriOS/.test(UA)) return 'chrome';
+  const v = +(/Version\/(\d+)/.exec(UA) || [])[1] || 0;
+  return !v || !/Safari\//.test(UA) || /FBAN|FBAV|Instagram|GSA\/|FxiOS|EdgiOS/.test(UA) ? 'other' : v >= 27 ? 'ios27' : v >= 26 ? 'ios26' : 'ios';
+})();
+let install = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; if (S.view) draw(); });
+addEventListener('appinstalled', () => { install = null; if (S.view) act({ t: 'home' }); });
+function drawHome() {
+  const p = P(), nag = store.get('nag:' + KEY, { n: 0, at: 0 }), kind = S.phone || PHONE;
+  const show = kind && !FROMHOME && !p.home && !S.day && !S.ask.length && (kind !== 'android' || install || S.phone) && nag.n < 2 && Date.now() - nag.at > 7 * 864e5 && Object.keys(p.days).some(d => CORE.score(p, d).pts > 0 || (p.days[d].foods || []).length);
+  $('#home').hidden = !show;
+  if (show) $('#home').innerHTML = `<div class="card keep"><img src="${ICON}" alt="" width="52" height="52"><h2>Keep Well Played one tap away</h2><div><button class="btn plain" data-do="nothome">Not now</button><button class="btn go" data-do="home">${kind === 'android' ? 'Add' : 'Show me how'}</button></div></div>`;
+}
+function homePanel() {
+  const kind = S.phone || PHONE;
+  if (kind === 'android' && install) { const x = install; install = null; x.prompt(); x.userChoice.then(r => { if (r.outcome === 'accepted') act({ t: 'home' }); else draw(); }).catch(() => {}); return; }
+  const k = (i, t) => `<span class="key">${I[i]}${t || ''}</span>`, add = `Tap ${k('plus', 'Add to Home Screen')}`, last = 'Tap <b>Add</b>. You\'ll find the heart on your Home Screen.';
+  const steps = {
+    ios27: [`Tap ${k('lines')} at the left end of the address bar.`, `Tap ${k('share', 'Share')}`, add + ' <small>Don\'t see it? Tap View More, or scroll down.</small>', last],
+    ios26: [`Tap ${k('dots')} beside the address bar.`, `Tap ${k('share', 'Share')}`, add + ' <small>Don\'t see it? Tap View More, or scroll down.</small>', last],
+    ios: [`Tap ${k('share')} at the bottom of the screen.`, `Scroll down. ${add}`, last],
+    chrome: [`Tap ${k('share')} in the address bar.`, add + ' <small>Don\'t see it? Tap View More, or scroll down.</small>', last],
+    android: ['Open your browser\'s menu.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.'],
+    other: ['Copy your link.', 'Open Safari, paste it in the address bar, and go.', 'Come back to this page there for the last steps.']
+  }[kind || 'ios'];
+  panel(`<h2>${kind === 'other' ? 'Open it in Safari first' : 'Add it to your Home Screen'}</h2><ol class="how">${steps.map(s => `<li><div>${s}</div></li>`).join('')}</ol>
+    ${/^ios2/.test(kind) ? `<p class="soft" style="margin-top:14px">Already see ${k('share')} on your screen? Tap that instead and go to step 3. If the buttons are hidden, tap the address first.</p>` : ''}
+    ${kind === 'other' ? '<button class="btn go" data-do="copylink">Copy my link</button><button class="btn plain" data-do="back">Done</button>' : '<button class="btn go" data-do="back">Got it</button>'}`);
 }
 
 /* ---------- Pop-up panels ---------- */
@@ -1316,6 +1365,9 @@ document.addEventListener('click', e => {
   else if (on('do')) ({
     swap: () => swap(), goal: goalPanel, past: pastPanel, tell: tellPanel, weigh: weighPanel, move: movePanel, post: () => sharePanel({ kind: 'meal', items: [] }), finish, back: () => dlg.close(), label: () => $('#labelfile').click(),
     board: () => { dlg.close(); S.tab = 'group'; draw(); scrollTo(0, 0); },
+    home: homePanel,
+    nothome: () => { const n = store.get('nag:' + KEY, { n: 0 }).n + 1; store.set('nag:' + KEY, { n, at: Date.now() }); draw(); if (n > 1) say('You can add it any time from the Me tab.'); },
+    copylink: () => { const l = location.href; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => say('Copied.'), () => prompt('Copy this link', l)); },
     unweigh: () => { dlg.close(); act({ t: 'weigh', d: day(), w: 0 }); }
   })[d.do]();
 });
