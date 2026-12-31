@@ -263,6 +263,8 @@ fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15p
 .pickfood small{display:block;font-size:14px;font-weight:500;color:var(--soft)}.meals.two{grid-template-columns:1fr 1fr}
 .addit.in{background:var(--wash);color:var(--ink)}
 
+.amt{grid-column:1/-1}.work .amt>p{display:flex;justify-content:space-between;align-items:center;gap:12px;color:inherit}.work .amt b{font-size:16px}.amt .link{flex:none;white-space:nowrap;font-size:15px;padding:0 4px}.amt>div{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}.amt>div button{flex:1 0 auto;min-height:46px;padding:0 11px;border-radius:13px;background:var(--sheet);font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}.amt .guess{box-shadow:inset 0 0 0 2px var(--soft)}.amt [aria-pressed=true]{background:var(--fill);color:var(--sheet)}
+
 </style>
 </head>
 <body>
@@ -354,7 +356,8 @@ const CORE = (() => {
   const limit = (b, f, p) => !b || !f || f === 1 ? b : Math.max(floorFor(p), r10(b / f));
 
   // Grams of protein, carbs and fat. Foods with typed-in calories may not have them, so n of all says how many do.
-  const macros = day => (day && day.foods || []).reduce((o, f) => { const q = f.q || 1; o.all++; if (f.pr != null) { o.n++; o.pr += f.pr * q; o.cb += f.cb * q; o.ft += f.ft * q; } return o; }, { pr: 0, cb: 0, ft: 0, n: 0, all: 0 });
+  // g counts the guesses: anything that isn't from a label (l), USDA with a known amount (u) or the person (m).
+  const macros = day => (day && day.foods || []).reduce((o, f) => { const q = f.q || 1; o.all++; if (f.pr != null) { o.n++; if (!/^[lum]$/.test(f.s) && (f.pr + f.cb + f.ft) * q >= 3) o.g++; o.pr += f.pr * q; o.cb += f.cb * q; o.ft += f.ft * q; } return o; }, { pr: 0, cb: 0, ft: 0, n: 0, all: 0, g: 0 });
 
   const minutes = day => (day && day.acts || []).reduce((s, a) => s + a.m, 0);
 
@@ -468,7 +471,7 @@ const CORE = (() => {
 })();
 
 /* ---------- Setup ---------- */
-const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-30 1bf573';
+const CFG = window.APP_CONFIG || {}, VERSION = '2026-12-31 95a22c';
 const API = CFG.api || '', DEMO = !API;
 const GLAZES = ['coral', 'blue', 'sun', 'plum', 'orange', 'teal', 'pink', 'lime'];
 const MEAL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
@@ -615,7 +618,7 @@ function save() {
 
 /* ---------- Turning words and photos into calories ---------- */
 const known = text => {
-  const t = text.toLowerCase().trim(), memo = store.get('memo3', {});
+  const t = text.toLowerCase().trim(), memo = store.get('memo4', {});
   if (memo[t]) return memo[t];
   const m = /^(.*?)[\s,:(]*(\d{1,4})\s*(?:k?cals?|calories)\b\)?\s*$/i.exec(text.trim());
   if (m) { const n = m[1].replace(/[\s,:(–-]+$/, '') || 'Food'; return [{ n, e: guessEmoji(n), c: +m[2] }]; }
@@ -648,7 +651,7 @@ function eat(text, img, kind, meal, posts) {
   if (S.view && done()) act({ t: 'done', d: day(), v: false });
   S.got = null;
   const quick = text && !img && known(text);
-  if (quick) return addFoods(quick, day(), m);
+  if (quick) { const ids = addFoods(quick, day(), m); if (quick.some(i => i.ask)) { S.got = { ids, d: day(), ph: '', asks: asksFor(quick, ids) }; draw(); } return ids; }
   const id = uid();
   if (img && kind !== 'label') pics.put(id, img);
   S.ask.push({ id, who: S.who, d: day(), text: text || '', img: img || '', kind: kind || 'food', m, posts });
@@ -667,13 +670,13 @@ async function think() {
     const items = await estimate(a);
     S.ask = S.ask.filter(x => x !== a);
     if (!items.length) throw Object.assign(new Error(a.img ? 'No food spotted. Add a few words to help.' : 'No food spotted. Try describing it.'), { code: 'none' });
-    if (a.text && !a.img && items.every(i => i.pr != null)) { const memo = store.get('memo3', {}); memo[a.text.toLowerCase().trim()] = items; store.set('memo3', memo); }
+    if (a.text && !a.img && items.every(i => i.pr != null)) { const memo = store.get('memo4', {}); memo[a.text.toLowerCase().trim()] = items; store.set('memo4', memo); }
     if (a.kind === 'label') {
       act(...items.map(i => ({ t: 'usual+', u: Object.assign({ id: uid(), n: i.n, e: i.e, c: i.c }, grams(i)) })));
       say(items.length === 1 ? items[0].n + ' is in your usuals.' : items.length + ' foods are in your usuals.');
     } else {
       const ids = addFoods(items, a.d, a.m, a.img ? a.id : '');
-      S.got = { ids, d: a.d, ph: a.img ? a.id : '' };
+      S.got = { ids, d: a.d, ph: a.img ? a.id : '', asks: asksFor(items, ids) };
       const foods = ((P().days[a.d] || {}).foods || []).filter(f => ids.includes(f.id));
       if (S.live && S.live.id === a.id) S.live.fill(foods);
       lendTo(a.posts, foods);
@@ -687,12 +690,40 @@ async function think() {
 }
 
 // What's being counted right now, then what it came to. Always in the same place, right under the box.
+/* How much was it? One tap swaps a guessed amount for the real one, and the numbers follow. */
+const asksFor = (items, ids) => { const o = {}; items.forEach((i, n) => { if (i.ask) o[ids[n]] = Object.assign({}, i.ask); }); return o; };
+const LADDER = { cup: [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4], tbsp: [0.5, 1, 2, 3, 4, 6], oz: [1, 2, 3, 4, 5, 6, 8, 10, 12, 16] };
+const frac = q => { const w = Math.floor(q), r = { 0.25: '¼', 0.5: '½', 0.75: '¾', 0.33: '⅓', 0.67: '⅔' }[Math.round((q - w) * 100) / 100]; return r ? (w || '') + r : String(Math.round(q * 10) / 10); };
+const amount = (k, q) => LADDER[k.u] ? `${frac(q)} ${k.u}${k.u === 'cup' && q > 1 ? 's' : ''}` : k.u === 'slice' ? `${frac(q)} slice${q > 1 ? 's' : ''}` : frac(q);
+function choices(k) {
+  const l = LADDER[k.u];
+  if (!l) return [...new Set([k.q > 2 && k.q % 2 === 0 ? k.q / 2 : 0, k.q - 1, k.q, k.q + 1, k.q + 2])].filter(q => q > 0).sort((a, b) => a - b).slice(0, 4);
+  const i = l.reduce((b, v, n) => Math.abs(v - k.q) < Math.abs(l[b] - k.q) ? n : b, 0), from = Math.max(0, Math.min(i - 1, l.length - 4));
+  return l.slice(from, from + 4);
+}
+function askHTML(id, k) {
+  const list = choices(k), guess = list.reduce((b, v) => Math.abs(v - k.q) < Math.abs(b - k.q) ? v : b, list[0]), what = k.n.split(',')[0];
+  return `<div class="amt"><p><b>${esc(what[0].toUpperCase() + what.slice(1))}: how ${LADDER[k.u] ? 'much' : 'many'}?</b><button class="link" data-grams="${id}">${k.set === 'g' ? k.w + ' grams' : 'Grams'}</button></p><div>${list.map(q => `<button data-amt="${q}" data-of="${id}" class="${!k.set && q === guess ? 'guess' : ''}" aria-pressed="${k.set === q}">${amount(k, q)}</button>`).join('')}</div></div>`;
+}
+function setAmount(id, times, label) {
+  const k = S.got.asks[id], f = (entry().foods || []).find(x => x.id === id);
+  if (!f) return;
+  const was = k.was = k.was || { c: f.c, pr: f.pr, cb: f.cb, ft: f.ft }, r = (v, by) => Math.max(0, Math.round(v * by) / by), x = Object.assign({}, f, { n: `${k.base} (${label}${k.solo ? '' : ' ' + k.n.split(',')[0]})`.slice(0, 60), c: r(was.c + (times - 1) * k.c, 1) });
+  if (was.pr != null) { MAC.forEach(([m]) => { x[m] = r(was[m] + (times - 1) * k[m], 10); }); x.s = k.s; }
+  buzz(12); act({ t: 'food+', d: S.got.d, food: x }, ...relend(id, [x]));
+}
+function gramPanel(id) {
+  const k = S.got.asks[id], what = k.n.split(',')[0];
+  panel(`<form id="gform"><h2>${esc(what[0].toUpperCase() + what.slice(1))}</h2><label class="fl">Grams<input id="gw" inputmode="decimal" autocomplete="off" placeholder="${Math.round(k.g)}"></label><button class="btn go">Save</button></form>`);
+  $('#gw').focus();
+  $('#gform').onsubmit = e => { e.preventDefault(); const w = Math.min(3000, +$('#gw').value.replace(',', '.') || 0); if (!w) return; dlg.close(); k.set = 'g'; k.w = Math.round(w); setAmount(id, w / k.g, k.w + ' g'); };
+}
 function drawBusy(d) {
   const can = S.view.groups.length > 0, list = S.ask.filter(a => a.d === d), foods = (P().days[d] || {}).foods || [], got = S.got && S.got.d === d ? foods.filter(f => S.got.ids.includes(f.id)) : [];
   $('#busy').innerHTML = list.map(a => `<div class="work ${a.err ? 'stuck' : ''}"><span class="pic1" data-pic="${a.img ? a.id : ''}">${a.err ? '🤔' : a.kind === 'label' ? '🏷️' : '🥄'}</span><div><b>${a.err ? esc(a.err) : a.kind === 'label' ? 'Reading the label' : 'Working out the calories'}</b>${a.text ? `<p>${esc(a.text)}</p>` : a.img && a.kind !== 'label' ? '<p>From your photo</p>' : ''}${a.err ? '' : '<i class="run"></i>'}</div>
       ${a.err ? `<div class="acts">${a.img && a.kind !== 'label' ? `<button data-words="${a.id}">Add words</button>` : ''}<button data-retry="${a.id}">Retry</button>${a.kind === 'label' ? '' : `<button data-type="${a.id}">Type it</button>`}<button data-drop="${a.id}">Remove</button></div>` : can && a.kind !== 'label' ? `<div class="acts"><button data-early="${a.id}">${I.share}Share</button></div>` : ''}</div>`).join('') +
-    (got.length ? `<div class="work got"><span class="pic1" data-pic="${S.got.ph}">${esc(got[0].e)}</span><div><b>${esc(got.map(f => f.n).join(', '))}</b><p>${num(CORE.eaten({ foods: got }))} calories${got.every(f => f.pr != null) ? '<br>' + macroText(CORE.macros({ foods: got })) : ''}</p></div>
-      <div class="acts">${got.map(f => `<button data-food="${f.id}">Edit${got.length > 1 ? ' ' + esc(f.n.split(' ').slice(0, 3).join(' ')) : ''}</button>`).join('')}${can ? `<button data-gotshare="1">${I.share}Share</button>` : ''}<button data-gotit="1">Done</button></div></div>` : '');
+    (got.length ? `<div class="work got"><span class="pic1" data-pic="${S.got.ph}">${esc(got[0].e)}</span><div><b>${esc(got.map(f => f.n).join(', '))}</b><p>${num(CORE.eaten({ foods: got }))} calories${got.every(f => f.pr != null) ? '<br>' + macroText(CORE.macros({ foods: got })) : ''}</p></div>${got.filter(f => (S.got.asks || {})[f.id]).slice(0, 2).map(f => askHTML(f.id, S.got.asks[f.id])).join('')}
+      <div class="acts">${got.map(f => `<button data-food="${f.id}">Edit${got.length > 1 ? ' ' + esc(f.n.replace(/ ?\(.*/, '').split(' ').slice(0, 3).join(' ')) : ''}</button>`).join('')}${can ? `<button data-gotshare="1">${I.share}Share</button>` : ''}<button data-gotit="1">Done</button></div></div>` : '');
   document.querySelectorAll('#busy [data-pic]').forEach(async el => { const src = el.dataset.pic && await pics.get(el.dataset.pic); if (src) { const i = new Image(); i.src = src; i.alt = 'Your photo'; el.replaceChildren(i); } });
 }
 
@@ -730,7 +761,7 @@ function guessEmoji(t) { const f = find(t); return f ? f[1] : '🍽️'; }
 // Demo only: a small built-in list stands in for Gemini.
 function pretend(a) {
   const words = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, dozen: 12, half: 0.5 };
-  const out = a.img && !a.text ? [{ n: 'Chicken, rice and broccoli', e: '🍛', c: 560, pr: 42, cb: 55, ft: 17 }]
+  const out = a.img && !a.text ? [{ n: 'Chicken, rice and broccoli', e: '🍛', c: 560, pr: 42, cb: 55, ft: 17, s: 'g', ask: { n: 'white rice', base: 'Chicken, rice and broccoli', solo: 0, u: 'cup', q: 1, g: 158, c: 205, pr: 4.3, cb: 44.5, ft: 0.4, s: 'g' } }]
     : a.text.split(/\s*(?:,|\+|&(?!m)|\band\b|\bwith\b)\s*/i).filter(Boolean).map(t => {
       const f = find(t), m = /\b(\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|dozen|half)\b/i.exec(t);
       const q = m ? (words[m[1].toLowerCase()] || +m[1] || 1) : 1, c = f ? f[2] * q : 150;
@@ -742,10 +773,11 @@ function pretend(a) {
 /* ---------- Handy lookups ---------- */
 const P = () => S.view.person;
 const MAC = [['pr', 'Protein'], ['cb', 'Carbs'], ['ft', 'Fat']];
-const grams = i => i.pr == null ? {} : { pr: i.pr, cb: i.cb, ft: i.ft };
+const grams = i => i.pr == null ? {} : Object.assign({ pr: i.pr, cb: i.cb, ft: i.ft }, i.s ? { s: i.s } : {});
 const gm = n => (Math.round(n * 10) / 10).toLocaleString('en-US');
-const macroText = (m, plus) => MAC.map(([k, t]) => `${gm(m[k])}${plus && m.n < m.all ? '+' : ''} g ${t.toLowerCase()}`).join(', ');
-const macroHTML = g => MAC.map(([k, t]) => `<span><b>${gm(g[k])}${g.n < g.all ? '+' : ''} g</b> ${t.toLowerCase()}</span>`).join('');
+const near = (m, k) => m.g && m[k] >= 0.5 ? '~' + num(m[k]) : gm(m[k]);          // a guess doesn't get a decimal place
+const macroText = (m, plus) => MAC.map(([k, t]) => `${near(m, k)}${plus && m.n < m.all ? '+' : ''} g ${t.toLowerCase()}`).join(', ');
+const macroHTML = g => MAC.map(([k, t]) => `<span><b>${near(g, k)}${g.n < g.all ? '+' : ''} g</b> ${t.toLowerCase()}</span>`).join('');
 const EDIT = 2, canEdit = () => S.day <= EDIT;      // how many days back people can still fill in
 const entry = () => P().days[day()] || {};
 const done = () => !!entry().done;
@@ -1214,7 +1246,7 @@ function foodPanel(id) {
     <div class="nums"><label class="fl">Calories<input id="fcal" inputmode="numeric" autocomplete="off"></label>${MAC.map(([k, t]) => `<label class="fl">${t}<input id="f${k}" inputmode="decimal" autocomplete="off" placeholder="g"></label>`).join('')}</div>
     <button class="btn go" id="fsave">Save changes</button><button class="btn plain" id="fkeep">${kept ? 'Remove from my usuals' : 'Save to my usuals'}</button><button class="btn plain" id="fdel">Remove from ${S.day ? 'this day' : 'today'}</button>`);
   const val = q => $(q).value.trim(), whole = (q, most, by) => Math.min(most, Math.max(0, Math.round((+val(q).replace(',', '.') || 0) * (by || 1)) / (by || 1)));
-  const read = () => { x.n = val('#fname').slice(0, 60) || words; x.c = whole('#fcal', 5000); MAC.forEach(([k]) => { delete x[k]; }); if (MAC.some(([k]) => val('#f' + k) !== '')) MAC.forEach(([k]) => { x[k] = whole('#f' + k, 900, 10); }); };
+  const read = () => { const had = MAC.map(([k]) => x[k]); x.n = val('#fname').slice(0, 60) || words; x.c = whole('#fcal', 5000); MAC.forEach(([k]) => { delete x[k]; }); if (MAC.some(([k]) => val('#f' + k) !== '')) MAC.forEach(([k]) => { x[k] = whole('#f' + k, 900, 10); }); if (x.pr == null) delete x.s; else if (MAC.some(([k], n) => x[k] !== had[n])) x.s = 'm'; };
   const show = () => { $('#qv').innerHTML = `× ${x.q}<small>${num(whole('#fcal', 5000) * x.q)} calories</small>`; };
   const fill = () => { $('#fe').textContent = x.e; $('#fname').value = x.n; $('#fcal').value = x.c; MAC.forEach(([k]) => { $('#f' + k).value = x[k] == null ? '' : x[k]; }); show(); mark(); };
   const mark = () => { const changed = val('#fname') && val('#fname') !== words; $('#fagain').hidden = !changed; $('#fsave').textContent = changed ? 'Just change the words' : 'Save changes'; $('#fsave').className = 'btn ' + (changed ? 'plain' : 'go'); $('#ferr').hidden = true; };
@@ -1230,13 +1262,13 @@ function foodPanel(id) {
       const items = await estimate({ text, img: x.ph ? await pics.get(x.ph) : '', kind: 'food' });
       if (!here()) return;
       if (!items.length) throw Object.assign(new Error('No food spotted. Try other words.'), { code: 'none' });
-      if (items.length > 1) { dlg.close(); act({ t: 'food-', d, id }); const ids = addFoods(items, d, x.m, x.ph), more = relend(id, (P().days[d].foods || []).filter(f => ids.includes(f.id))); if (more.length) act(...more); S.got = { ids, d, ph: x.ph || '' }; draw(); return say('That\'s ' + items.length + ' foods now.'); }
+      if (items.length > 1) { dlg.close(); act({ t: 'food-', d, id }); const ids = addFoods(items, d, x.m, x.ph), more = relend(id, (P().days[d].foods || []).filter(f => ids.includes(f.id))); if (more.length) act(...more); S.got = { ids, d, ph: x.ph || '', asks: asksFor(items, ids) }; draw(); return say('That\'s ' + items.length + ' foods now.'); }
       const i = items[0];
-      Object.assign(x, { n: i.n, e: i.e, c: i.c, q: 1 }); MAC.forEach(([k]) => { delete x[k]; }); Object.assign(x, grams(i)); words = i.n; fill();
+      Object.assign(x, { n: i.n, e: i.e, c: i.c, q: 1 }); MAC.forEach(([k]) => { delete x[k]; }); delete x.s; Object.assign(x, grams(i)); words = i.n; fill();
     } catch (e) { if (here()) { $('#ferr').textContent = e.code ? e.message : 'No connection. Try again in a bit.'; $('#ferr').hidden = false; } }
     if (here()) { b.disabled = false; b.textContent = 'Get new calories'; }
   };
-  $('#fsave').onclick = () => { read(); dlg.close(); act({ t: 'food+', d: day(), food: x }, ...relend(id, [x])); };
+  $('#fsave').onclick = () => { read(); dlg.close(); if (S.got && S.got.asks) delete S.got.asks[id]; act({ t: 'food+', d: day(), food: x }, ...relend(id, [x])); };
   $('#fkeep').onclick = () => { read(); keep(); };
   $('#fdel').onclick = () => { dlg.close(); act({ t: 'food-', d: day(), id }); };
 }
@@ -1399,6 +1431,8 @@ document.addEventListener('click', e => {
   else if (on('early')) { const a = S.ask.find(x => x.id === d.early); if (a) sharePanel({ kind: 'meal', items: [], ph: a.img ? a.id : '', name: a.text.slice(0, 80), wait: a.id, m: a.m }); }
   else if (on('gotshare')) sharePanel({ kind: 'meal', items: (entry().foods || []).filter(f => S.got.ids.includes(f.id)), ph: S.got.ph });
   else if (on('additem')) addPanel(d.additem);
+  else if (on('amt')) { const k = S.got.asks[d.of], q = +d.amt; k.set = q; setAmount(d.of, q / k.q, amount(k, q)); }
+  else if (on('grams')) gramPanel(d.grams);
   else if (on('gotit')) { S.got = null; draw(); }
   else if (on('type')) { const a = S.ask.find(x => x.id === d.type); typePanel(a.text, () => { S.ask = S.ask.filter(x => x !== a); store.set('ask:' + KEY, S.ask); }, a.posts); }
   else if (on('share')) sharePanel({ kind: 'meal', items: (entry().foods || []).filter(f => (f.m || 'snack') === d.share) });
