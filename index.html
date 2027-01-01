@@ -88,9 +88,6 @@ h2{font-size:22px;font-weight:700;line-height:1.15}
 .cam:focus-within{outline:3px solid var(--go)}
 .cam input{position:absolute;opacity:0;width:1px;height:1px}
 .add{height:48px;padding:0 17px;border-radius:15px;background:var(--go);color:var(--goink);font-weight:700}
-.quick{display:flex;gap:8px;padding-top:10px}
-.quick button{flex:1;min-height:44px;border-radius:14px;background:var(--wash);font-size:15px;line-height:1.15}
-.quick b{display:block;font-weight:700}
 .row{display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;margin-inline:-18px;padding:16px 18px 2px}
 .row::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:8px;min-height:50px;padding:0 15px 0 11px;border-radius:16px;background:var(--wash);font-weight:600;font-size:15px;line-height:1.1;text-align:left}
@@ -286,7 +283,6 @@ fieldset{border:0;padding:0;margin:18px 0 0}legend{font-weight:600;font-size:15p
         <input type="text" id="what" aria-label="What did you eat?" placeholder="What did you eat?" autocomplete="off" enterkeyhint="done" maxlength="300"><button class="add">Add</button></form>
       <div id="busy" aria-live="polite"></div>
       <div class="meals" id="meals" role="group" aria-label="Which meal"></div>
-      <div class="quick" id="quick" hidden><button data-small="Small bite" data-e="🍪" data-c="100"><b>Small</b>about 100</button><button data-small="Medium snack" data-e="🥨" data-c="250"><b>Medium</b>about 250</button><button data-small="Big meal" data-e="🍛" data-c="650"><b>Large</b>about 650</button></div>
       <div class="row" id="usuals" aria-label="Your usuals"></div><input type="file" accept="image/*" multiple id="labelfile" hidden>
       <button class="ping" id="ping" hidden></button>
       <div id="home" hidden></div>
@@ -474,7 +470,7 @@ const CORE = (() => {
 })();
 
 /* ---------- Setup ---------- */
-const CFG = window.APP_CONFIG || {}, VERSION = '2027-01-01 366e75';
+const CFG = window.APP_CONFIG || {}, VERSION = '2027-01-01 8ec344';
 const API = CFG.api || '', DEMO = !API;
 const GLAZES = ['coral', 'blue', 'sun', 'plum', 'orange', 'teal', 'pink', 'lime'];
 const MEAL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
@@ -965,7 +961,6 @@ function drawFood(p, e, d) {
     `<button class="chip" data-do="label">${I.cam.replace('<svg', '<svg width="24" height="24"')}<span>Add from a label</span></button>`;
   const open = canEdit(), groups = CORE.MEALS.map(k => ({ k, list: foods.filter(x => (x.m || 'snack') === k) })).filter(g => g.list.length);
   ['#say', '#busy', '#meals', '#usuals', '#wrap', '#week'].forEach(q => { $(q).hidden = !open; });
-  if (!open) $('#quick').hidden = true;
   drawBusy(d);
   $('#list').innerHTML = groups.map(g => `<div class="meal"><b>${MEAL[g.k]}</b><span>${num(CORE.eaten({ foods: g.list }))}</span>${can && open ? `<button class="tiny" data-share="${g.k}">${I.share}Share</button>` : ''}</div>${(t => t.n ? `<p class="mm">${macroHTML(t)}</p>` : '')(CORE.macros({ foods: g.list }))}` +
     g.list.map(x => `<button class="food" data-food="${x.id}"><i>${esc(x.e)}</i><b>${esc(x.n)}${x.q && x.q !== 1 ? ' <span class="soft">× ' + x.q + '</span>' : ''}</b><em>${num(x.c * (x.q || 1))}</em></button>`).join('')).join('') ||
@@ -1454,7 +1449,6 @@ document.addEventListener('click', e => {
     if (had) { buzz(12); act({ t: 'food+', d: day(), food: Object.assign({}, had, { q: (had.q || 1) + 1 }) }); }
     else addFoods([u], day());
   }
-  else if (on('small')) addFoods([{ n: d.small, e: d.e, c: +d.c }], day());
   else if (on('food')) foodPanel(d.food);
   else if (on('unsave')) act({ t: 'usual-', id: d.unsave });
   else if (on('retry')) { const a = S.ask.find(x => x.id === d.retry); a.err = ''; draw(); think(); }
@@ -1509,7 +1503,6 @@ document.addEventListener('submit', e => {
 document.addEventListener('dblclick', e => { const p = e.target.closest('.pic'), a = p && p.closest('article'); if (a) a.dataset.ids.split(' ').forEach(id => { const x = S.view.feed.find(f => f.id === id); if (!x.taps.some(t => t.by === P().id && t.e === '❤️')) tap(id, '❤️'); }); });
 $('#what').value = store.get('draft', '');
 $('#what').addEventListener('input', e => store.set('draft', e.target.value));
-$('#what').addEventListener('focus', () => { $('#quick').hidden = false; });
 [['#photo', 'food'], ['#labelfile', 'label']].forEach(([id, kind]) => $(id).addEventListener('change', async e => {
   const files = [...e.target.files];
   e.target.value = '';
